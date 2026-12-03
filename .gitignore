@@ -1,0 +1,9 @@
+# Simulator clone is tracked by URL+commit (see docs/simulator_notes.md), not vendored.
+/ramulator2/
+/.venv/
+/logs/
+__pycache__/
+*.pyc
+# Large generated traces are reproducible from scripts/gen_traces.py; keep manifest only.
+/traces/**/*.trace
+/results/**/logs/

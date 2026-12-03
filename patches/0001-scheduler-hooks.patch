@@ -1,0 +1,65 @@
+diff --git a/src/ramulator/controller/CMakeLists.txt b/src/ramulator/controller/CMakeLists.txt
+index a8a3ac5..ecaf3ad 100644
+--- a/src/ramulator/controller/CMakeLists.txt
++++ b/src/ramulator/controller/CMakeLists.txt
+@@ -65,6 +65,10 @@ target_sources(
+   impl/blockhammer_controller.cpp
+ )
+ 
++# [aqos patch] Project components copied in by aqos/scripts/setup_sim.sh
++file(GLOB AQOS_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/aqos/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/aqos/*.h)
++target_sources(ramulator-controller PRIVATE ${AQOS_SOURCES})
++
+ target_link_libraries(
+   ramulator
+   PRIVATE
+diff --git a/src/ramulator/controller/controller_base.h b/src/ramulator/controller/controller_base.h
+index 43ce7b7..cb2418f 100644
+--- a/src/ramulator/controller/controller_base.h
++++ b/src/ramulator/controller/controller_base.h
+@@ -44,6 +44,18 @@ class ControllerBase : public IController, public Implementation {
+   void finalize() override;
+   void reset_stats() override;
+ 
++  // [aqos patch] Read-only views and watermark control for schedulers.
++  void set_write_watermarks(float low, float high) {
++    m_wr_low_watermark = low;
++    m_wr_high_watermark = high;
++  }
++  bool is_write_mode() const { return m_is_write_mode; }
++  size_t num_cores() const { return m_num_cores; }
++  const ReqBuffer& read_queue() const { return m_read_buffer; }
++  const ReqBuffer& write_queue() const { return m_write_buffer; }
++  const ReqBuffer& active_queue() const { return m_active_buffer; }
++  size_t priority_queue_size() const { return m_priority_buffer.size(); }
++
+  protected:
+   ControllerBase(const ConfigNode& config, Implementation* parent)
+       : Implementation(config, "controller", "ControllerBase", parent) {
+diff --git a/src/ramulator/controller/impl/generic_ddr_controller.cpp b/src/ramulator/controller/impl/generic_ddr_controller.cpp
+index 99f53f9..de3251b 100644
+--- a/src/ramulator/controller/impl/generic_ddr_controller.cpp
++++ b/src/ramulator/controller/impl/generic_ddr_controller.cpp
+@@ -64,6 +64,7 @@ void GenericDDRController::tick() {
+     for (auto* p : m_plugins) {
+       p->on_issue(*cand.it);
+     }
++    m_scheduler->on_issue(*cand.it);  // [aqos patch]
+ 
+     // Advance request
+     if (cand.it->command == cand.it->final_command) {
+diff --git a/src/ramulator/controller/scheduler/i_scheduler.h b/src/ramulator/controller/scheduler/i_scheduler.h
+index 2da41fc..565818e 100644
+--- a/src/ramulator/controller/scheduler/i_scheduler.h
++++ b/src/ramulator/controller/scheduler/i_scheduler.h
+@@ -21,6 +21,10 @@ class IScheduler {
+   virtual ReqBuffer::iterator get_best_request(
+       ReqBuffer& buffer,
+       RequestFilterRef filter) = 0;
++
++  // [aqos patch] Called by the controller right after it issues a command (after the
++  // plugins' on_issue). Default no-op, so stock schedulers are unaffected.
++  virtual void on_issue(const Request& req) {}
+ };
+ 
+ }  // namespace Ramulator
